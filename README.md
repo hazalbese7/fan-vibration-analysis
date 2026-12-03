@@ -1,72 +1,69 @@
-# 🌀 Vantilatör Titreşim Analizi ve Konumdan Bağımsız Hız Kademesi Tahmini
+# 🌀 Location-Invariant Fan Speed Classification via Vibration Analysis
 
-Akıllı telefon ivmeölçer (accelerometer) sensör verileri ve sinyal işleme (FFT) teknikleri kullanılarak, sensörün cihaz üzerindeki konumu değişse bile vantilatörün çalışma hız kademesini (1, 2 veya 3) **%100 doğrulukla** tahmin eden uçtan uca makine öğrenmesi projesi.
-
----
-
-## 🎯 Proje Amacı ve Araştırma Sorusu
-
-Endüstriyel kestirimci bakım (predictive maintenance) ve durum izleme sistemlerinde en temel sorunlardan biri, sensörün makine üzerindeki montaj noktası değiştiğinde titreşim genliğinin (şiddetinin) de değişmesidir.
-
-Bu projede şu araştırma sorusuna yanıt aranmıştır:
-> *"Sensörün cihaz üzerindeki fiziksel konumu değiştiğinde ve titreşim şiddeti (RMS) yanıltıcı hale geldiğinde, frekans uzayı (FFT) özellikleri kullanılarak hız kademesi hatasız tahmin edilebilir mi?"*
+An end-to-end machine learning and signal processing project that classifies electric fan operating speeds (Level 1, 2, or 3) with **100% accuracy** using smartphone accelerometer data and Fast Fourier Transform (FFT)—even when the sensor's physical mounting location on the device changes.
 
 ---
 
-## 📊 Veri Toplama ve Deney Düzeneği
+## 🎯 Project Motivation & Research Question
 
-Veriler, **phyphox** mobil uygulaması aracılığıyla ~100 Hz örnekleme hızında 3 eksenli ivmeölçer (`Acceleration x, y, z`) kullanılarak toplanmıştır:
+In industrial predictive maintenance and condition monitoring, a common challenge is that vibration amplitude (intensity) changes significantly depending on where a sensor is mounted on a machine.
 
-* **Konum 1 (`konum1` — 9 Kayıt):** Telefon alt ön gövdeye sabitlenerek 1., 2. ve 3. kademeler için üçer tekrar (`_01`, `_02`, `_03`) ölçüm alınmıştır.
-* **Konum 2 (`konum2` — 3 Kayıt):** Telefon gövdenin üst bölümüne taşınarak her kademe için yeni ölçümler alınmıştır.
-* **Sinyal Ön İşleme:** Kayıt başı ve sonundaki mekanik dokunma gürültülerini temizlemek için 5–25. saniyeler arasındaki 20 saniyelik temiz aralık 1'er saniyelik pencerelere bölünmüştür (**Toplam 240 pencere**).
-
----
-
-## 🔬 Sinyal İşleme ve Özellik Mühendisliği (Feature Engineering)
-
-1. **Zaman Uzayı (RMS):** Üç eksendeki toplam titreşim şiddeti hesaplanmıştır. Ancak telefon üst konuma taşındığında 3. kademe şiddetinin (`0.09 g`) 2. kademe seviyesine düştüğü ve konum bağımlılığı yarattığı gözlemlenmiştir.
-2. **Frekans Uzayı (FFT + 2 Hz Yüksek Geçiren Filtre):** Hızlı Fourier Dönüşümü (Fast Fourier Transform) uygulanarak gövdenin düşük frekanslı mekanik sallanması (`< 2 Hz`) filtrelenmiş ve her eksenin baskın motor dönüş frekansı (`frekans_x`, `frekans_y`, `frekans_z`) çıkarılmıştır:
-   * **1. Kademe:** ~16.0 Hz
-   * **2. Kademe:** ~19.0 Hz
-   * **3. Kademe:** ~22.0 Hz
+This project investigates the following research question:
+> *"When a sensor is relocated to a different physical position on a device and vibration intensity (RMS) becomes misleading, can frequency-domain (FFT) features reliably classify the operating speed without accuracy loss?"*
 
 ---
 
-## 📈 Deney Sonuçları (`RandomForestClassifier`)
+## 📊 Data Collection & Experimental Setup
 
-Veri sızıntısını (data leakage) önlemek amacıyla eğitim ve test ayrımları pencere bazlı değil, **kayıt ve konum blokları** bazında yapılmıştır:
+Three-axis accelerometer data (`Acceleration x, y, z`) was recorded at ~100 Hz using the **phyphox** mobile application:
 
-| Özellik Seti | Senaryo A: Aynı Konum Testi (`konum1` içi) | Senaryo B: Farklı Konum Testi (`konum1` -> `konum2`) |
+* **Location 1 (`konum1` — 9 Recordings):** Smartphone mounted on the lower front body of the fan, recording three trials (`_01`, `_02`, `_03`) for each speed level (1, 2, and 3).
+* **Location 2 (`konum2` — 3 Recordings):** Smartphone relocated to the upper body of the fan, recording unseen test measurements across all three speed levels.
+* **Signal Preprocessing:** To eliminate mechanical handling noise at the start and end of recordings, the clean 20-second window between seconds 5 and 25 was segmented into 1-second non-overlapping windows (**240 windows in total**).
+
+---
+
+## 🔬 Signal Processing & Feature Engineering
+
+1. **Time Domain (RMS):** Root Mean Square vibration intensity was computed across all three axes. However, relocating the sensor to the upper body caused Level 3 intensity (`0.09 g`) to drop down to Level 2 levels, introducing strong location dependency.
+2. **Frequency Domain (FFT + 2 Hz High-Pass Filter):** Fast Fourier Transform (FFT) was applied to each 1-second window. Low-frequency structural swaying (`< 2 Hz`) was filtered out to isolate the dominant motor rotation frequency across each axis (`frekans_x`, `frekans_y`, `frekans_z`):
+   * **Speed Level 1:** ~16.0 Hz
+   * **Speed Level 2:** ~19.0 Hz
+   * **Speed Level 3:** ~22.0 Hz
+
+---
+
+## 📈 Experimental Results (`RandomForestClassifier`)
+
+To prevent data leakage, train/test splits were performed strictly at the **recording and location block level** rather than random window splitting:
+
+| Feature Set | Scenario A: Same-Location Test (`konum1` split) | Scenario B: Cross-Location Test (`konum1` -> `konum2`) |
 | :--- | :---: | :---: |
-| **1. Sadece RMS (Şiddet)** | %88.3 | %46.7 |
-| **2. RMS + Frekanslar (X, Y, Z)** | %100.0 | %66.7 |
-| **3. Sadece Frekanslar (X, Y, Z)** | **%100.0** | **%100.0** |
+| **1. RMS Only (Intensity)** | 88.3% | 46.7% |
+| **2. RMS + Dominant Frequencies (X, Y, Z)** | 100.0% | 66.7% |
+| **3. Dominant Frequencies Only (X, Y, Z)** | **100.0%** | **100.0%** |
 
-**Temel Bulgu:** Yanıltıcı konum bağımlılığı taşıyan `RMS` özelliğinin modelden çıkarılması (Feature Ablation), hiç görülmemiş yeni bir sensör konumunda doğruluk oranını **%46.7'den %100.0'a** yükseltmiştir.
-
----
-
-## 📁 Proje Dosya Yapısı
-
-* `veriler/` — Phyphox ham sensör kayıtları (.zip)
-* `veri_seti_olustur.py` — Ham sinyallerden FFT ve RMS özellikleri çıkaran ETL boru hattı
-* `veri_seti.csv` — 240 pencerelik işlenmiş özellik veri seti
-* `model_karsilastirma.py` — Senaryo A ve Senaryo B deneylerini yürüten karşılaştırma betiği
-* `model_kaydet.py` — Final Random Forest modelini paketleyen betik
-* `vantilator_modeli.joblib` — Eğitilmiş final model paketi
-* `app.py` — Streamlit tabanlı etkileşimli web uygulaması
-* `requirements.txt` — Gerekli Python kütüphaneleri
-* `README.md` — Proje dokümantasyonu
+**Key Finding:** Removing the location-dependent `RMS` feature (Feature Ablation) improved cross-location generalization on completely unseen sensor positions from **46.7% to 100.0%**.
 
 ---
 
-## 🚀 Kurulum ve Çalıştırma
+## 📁 Repository Structure
 
-1. Depoyu indirin ve proje klasörüne girin:
-   `git clone https://github.com/hazalbese7/vantilator-titresim-analizi.git`
-   `cd vantilator-titresim-analizi`
-2. Gerekli kütüphaneleri yükleyin:
-   `pip install -r requirements.txt`
-3. Web arayüzünü başlatın:
-   `streamlit run app.py`
+* `veriler/` — Raw smartphone accelerometer recordings exported from phyphox (`.zip`)
+* `veri_seti_olustur.py` — ETL and feature extraction pipeline computing FFT and RMS features
+* `veri_seti.csv` — Processed dataset containing 240 labeled 1-second windows
+* `model_karsilastirma.py` — Experimental evaluation script comparing Scenario A and Scenario B
+* `model_kaydet.py` — Script for training and serializing the final Random Forest model
+* `vantilator_modeli.joblib` — Serialized production model artifact
+* `app.py` — Interactive Streamlit web application for live frequency spectrum analysis and speed prediction
+* `requirements.txt` — Python package dependencies
+* `README.md` — Project documentation
+
+---
+
+## 🚀 Installation & Usage
+
+1. Clone the repository and navigate to the project directory:
+   ```bash
+   git clone [https://github.com/hazalbese7/fan-vibration-analysis.git](https://github.com/hazalbese7/fan-vibration-analysis.git)
+   cd fan-vibration-analysis
